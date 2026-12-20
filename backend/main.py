@@ -20,10 +20,18 @@ rag_pipeline = RAGPipeline(data_dir="../data", index_dir="rag_index")
 
 app = FastAPI()
 
-# Enable CORS for frontend
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:8080,http://127.0.0.1:8080",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Adjust this in production
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -38,6 +46,10 @@ tavily_api_key = os.getenv("TAVILY_API_KEY")
 tavily_client = TavilyClient(api_key=tavily_api_key) if tavily_api_key else None
 
 # QueryRequest is removed because we use Form/File inputs directly.
+
+@app.get("/health", tags=["health"])
+async def health():
+    return {"status": "ok"}
 
 class BaselineResponse(BaseModel):
     answer: str
@@ -202,7 +214,7 @@ async def handle_query(
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": query}
             ]
-            model = "llama-3.1-8b-instant"
+            model = "openai/gpt-oss-20b"
 
         completion = groq_client.chat.completions.create(
             model=model,
@@ -219,8 +231,8 @@ async def handle_query(
         
         baseline_time = int((end_time - start_time) * 1000) # in ms
         
-        # Estimate cost (e.g., LLaMA3 8B is ~$0.05 / 1M tokens for input, ~$0.08 / 1M for output)
-        baseline_cost = (prompt_tokens * 0.05 / 1000000) + (completion_tokens * 0.08 / 1000000)
+        # Groq GPT-OSS 20B pricing: $0.17 / 1M input tokens and $0.36 / 1M output tokens.
+        baseline_cost = (prompt_tokens * 0.17 / 1000000) + (completion_tokens * 0.36 / 1000000)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error communicating with Groq: {str(e)}")
 
@@ -243,7 +255,7 @@ async def handle_query(
             p_tokens = rag_res["metrics"]["token_usage"]["prompt_tokens"]
             c_tokens = rag_res["metrics"]["token_usage"]["completion_tokens"]
             vr_tokens = p_tokens + c_tokens
-            vr_cost = (p_tokens * 0.05 / 1000000) + (c_tokens * 0.08 / 1000000)
+            vr_cost = (p_tokens * 0.17 / 1000000) + (c_tokens * 0.36 / 1000000)
             vr_chunks = rag_res["metrics"]["retrieved_chunks_count"]
     except Exception as e:
         print(f"Vector RAG failed: {e}")
@@ -269,7 +281,7 @@ async def handle_query(
             p_tokens = gr_res["metrics"]["token_usage"]["prompt_tokens"]
             c_tokens = gr_res["metrics"]["token_usage"]["completion_tokens"]
             gr_tokens = p_tokens + c_tokens
-            gr_cost = (p_tokens * 0.05 / 1000000) + (c_tokens * 0.08 / 1000000)
+            gr_cost = (p_tokens * 0.17 / 1000000) + (c_tokens * 0.36 / 1000000)
             gr_reasoning = gr_res["reasoning_path"]
             gr_graph = GraphData(
                 nodes=[GraphNode(id=n["id"], group=n["group"]) for n in gr_res["graph"]["nodes"]],

@@ -9,7 +9,7 @@ print("API Key found:", bool(api_key))
 try:
     client = Groq(api_key=api_key)
     completion = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
+        model="openai/gpt-oss-20b",
         messages=[{"role": "user", "content": "hi"}],
     )
     print("Success:", completion.choices[0].message.content)

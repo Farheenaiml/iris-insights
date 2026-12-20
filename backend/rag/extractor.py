@@ -7,7 +7,7 @@ class MedicalExtractor:
     def __init__(self):
         groq_api_key = os.getenv("GROQ_API_KEY")
         self.client = Groq(api_key=groq_api_key) if groq_api_key else None
-        self.model = "llama-3.1-8b-instant"
+        self.model = "openai/gpt-oss-20b"
 
     def extract_entities_from_query(self, query: str) -> List[str]:
         """
@@ -30,16 +30,17 @@ class MedicalExtractor:
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.0,
-                max_tokens=100
+                max_completion_tokens=100,
+                reasoning_format="hidden"
             )
-            response = completion.choices[0].message.content.strip()
+            response = (completion.choices[0].message.content or "").strip()
             # Parse comma-separated list
             entities = [item.strip() for item in response.split(",") if item.strip()]
-            return entities
+            if entities:
+                return entities
         except Exception as e:
             print(f"Error extracting entities from query: {e}")
-            # Fallback
-            return [w.strip(",.?()\"'") for w in query.split() if len(w) > 4]
+        return [w.strip(",.?()\"'") for w in query.split() if len(w) > 4]
 
     def extract_triples_from_text(self, text: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
@@ -77,9 +78,10 @@ class MedicalExtractor:
                 model=self.model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
-                max_tokens=1024
+                max_completion_tokens=1024,
+                reasoning_format="hidden"
             )
-            raw_content = completion.choices[0].message.content.strip()
+            raw_content = (completion.choices[0].message.content or "").strip()
             
             # Clean JSON markdown wrapper if present
             if raw_content.startswith("```"):

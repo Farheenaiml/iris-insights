@@ -252,16 +252,19 @@ class RAGPipeline:
             gen_start = time.time()
             completion = self.generator.client.chat.completions.create(
                 model=self.generator.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_query}
-                ],
+                messages=[{
+                    "role": "user",
+                    "content": f"{system_prompt}\n\nUSER QUESTION:\n{user_query}"
+                }],
                 temperature=0.1,
-                max_tokens=512
+                max_completion_tokens=1024,
+                reasoning_format="hidden"
             )
             gen_end = time.time()
             
-            answer = completion.choices[0].message.content
+            answer = completion.choices[0].message.content or ""
+            if not answer.strip():
+                answer = "GraphRAG could not generate an answer from the matched graph facts. Try rephrasing your question."
             
             gen_stats = {
                 "generation_time": gen_end - gen_start,
