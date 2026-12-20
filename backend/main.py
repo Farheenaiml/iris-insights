@@ -171,8 +171,11 @@ async def handle_query(
                     doc["metadata"]["text"] = doc["text"]
                 metadatas = [doc["metadata"] for doc in chunked_docs]
                 
-                embeddings = temp_pipeline.embedding_model.embed_texts(texts)
-                temp_pipeline.vector_store.add_embeddings(embeddings, metadatas)
+                if temp_pipeline.retriever.lightweight:
+                    temp_pipeline.retriever.add_lexical_documents(metadatas)
+                else:
+                    embeddings = temp_pipeline.embedding_model.embed_texts(texts)
+                    temp_pipeline.vector_store.add_embeddings(embeddings, metadatas)
                 
                 # Add to Graph Store (limit to first 8 chunks to keep it fast)
                 for chunk in chunked_docs[:8]:

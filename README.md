@@ -2,7 +2,7 @@
 
 IRIS Insights compares a baseline large language model (LLM) answer with Vector RAG and GraphRAG answers. It is a React/Vite frontend backed by a FastAPI service that uses Groq for generation, Sentence Transformers and FAISS for vector retrieval, and a NetworkX medical knowledge graph for graph retrieval.
 
-> **Free-tier note:** Render and Vercel can host the demo at no hosting cost, subject to their current limits. The backend loads PyTorch and a sentence-transformer model, which may exceed the memory available to a free Render instance. Free Render services also sleep when idle and have an ephemeral filesystem. Treat this deployment as a best-effort demo, not a production or clinical service. Groq and Tavily API usage may have separate quotas or charges.
+> **Free-tier note:** Render and Vercel can host the demo at no hosting cost, subject to their current limits. The Render Blueprint enables lightweight BM25 keyword retrieval to avoid loading PyTorch and the sentence-transformer model on its 512 MiB instance; local development retains semantic FAISS retrieval by default. Free Render services sleep when idle and have an ephemeral filesystem. Treat this deployment as a best-effort demo, not a production or clinical service. Groq and Tavily API usage may have separate quotas or charges.
 
 ## Contents
 
@@ -69,7 +69,7 @@ flowchart LR
 
 1. The browser sends the query and optional file as `multipart/form-data` to `POST /api/query`.
 2. The backend produces a baseline answer. If available, Tavily search results are added as context.
-3. Vector RAG embeds the query, retrieves relevant FAISS chunks, and asks Groq to answer from that context.
+3. Vector RAG retrieves relevant chunks and asks Groq to answer from that context. Local development uses sentence-transformer embeddings and FAISS; the Render free-tier configuration uses BM25 keyword ranking over the same checked-in chunk metadata to avoid loading PyTorch.
 4. GraphRAG extracts query entities, looks for related nodes and edges, then asks Groq to answer from the matched triples. If the graph has no match, it falls back to vector context.
 5. The backend returns all three answers, metrics, and GraphRAG visualization data to the frontend.
 
@@ -82,7 +82,7 @@ The checked-in files under `backend/rag_index/` provide the initial vector and g
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts |
 | Backend | Python, FastAPI, Uvicorn, Pydantic |
 | Generation and search | Groq Chat Completions (`openai/gpt-oss-20b`), optional Tavily |
-| Retrieval | Sentence Transformers (`all-MiniLM-L6-v2`), FAISS, NetworkX |
+| Retrieval | Sentence Transformers (`all-MiniLM-L6-v2`) and FAISS locally; BM25 on Render free tier; NetworkX graph |
 | Hosting | Vercel (frontend), Render (backend) |
 
 ## Repository layout
@@ -168,6 +168,7 @@ python -m compileall -q main.py rag
 | `GROQ_API_KEY` | Backend | Yes | Authenticates baseline, RAG, and graph-generation requests to Groq. |
 | `TAVILY_API_KEY` | Backend | No | Enables web-search context for text queries. |
 | `CORS_ORIGINS` | Backend | No | Comma-separated browser origins allowed to call the API. Defaults to local Vite origins. |
+| `IRIS_LIGHTWEIGHT_RETRIEVAL` | Backend | No | Set to `true` to use BM25 keyword retrieval instead of loading the sentence-transformer model. Render's free-tier Blueprint enables this; local semantic retrieval remains the default. |
 | `VITE_API_URL` | Frontend build | Yes for deployment | Base URL of the backend, without a trailing slash. Defaults to `http://localhost:8000` for local development. |
 
 `VITE_API_URL` is bundled into public browser code; it must contain only the API base URL, never a secret. Do not put Groq or Tavily keys in Vercel or in any `VITE_` variable.
@@ -177,6 +178,7 @@ Example production backend configuration:
 ```text
 GROQ_API_KEY=<set privately in Render>
 CORS_ORIGINS=https://your-project.vercel.app
+IRIS_LIGHTWEIGHT_RETRIEVAL=true
 ```
 
 ## API
@@ -206,7 +208,7 @@ The root-level [`render.yaml`](./render.yaml) defines a Python web service on Re
 
 Render's free web service sleeps after inactivity, so the first request can take about a minute while it starts. Its filesystem is ephemeral; runtime changes and uploaded data are lost on restart or spin-down. The prebuilt indexes in this repository are present on each fresh deploy, but uploaded files and newly generated index changes are not durable.
 
-The Render Blueprint installs CPU-only PyTorch and the embedding model is loaded lazily on the first RAG request to reduce build and startup memory. Render free instances still have limited memory; if a RAG request causes an out-of-memory restart, use a larger instance or a lighter/external embedding service. The free tier cannot guarantee this workload will stay online.
+The Render Blueprint sets `IRIS_LIGHTWEIGHT_RETRIEVAL=true`, so ordinary and uploaded-document retrieval use BM25 keyword ranking without importing PyTorch or loading the sentence-transformer model. Local development retains semantic FAISS retrieval by default. Set the variable to `false` only on a host with enough memory for PyTorch and the embedding model. The free tier still has limited memory and cannot guarantee this workload will stay online.
 
 ## Deploy the frontend to Vercel second
 
@@ -235,8 +237,8 @@ Changing `VITE_API_URL` requires a new Vercel deployment because Vite embeds it 
 | Groq returns `404 model_not_found` | The backend should use `openai/gpt-oss-20b`. Check the deployed commit and Render deploy logs. |
 | Browser reports a CORS error | Set Render `CORS_ORIGINS` to the exact Vercel origin and redeploy the backend. |
 | Frontend calls `localhost:8000` after deployment | Set Vercel `VITE_API_URL` to the Render URL and redeploy Vercel. |
-| First request is slow | The free Render service may be waking from sleep and loading the embedding model. |
-| Render deploy fails or restarts | Inspect Render build/runtime logs. Free-instance memory may be insufficient for PyTorch and Sentence Transformers. |
+| First request is slow | The free Render service may be waking from sleep; the first request can take about a minute. |
+| Render deploy fails or restarts | Inspect Render build/runtime logs and confirm `IRIS_LIGHTWEIGHT_RETRIEVAL=true` is set for the free instance. |
 | Search context is absent | `TAVILY_API_KEY` is optional; add a valid key to Render to enable Tavily search. |
 | Image upload is rejected | Image analysis is not implemented; use PDF or text uploads. |
 

@@ -16,3 +16,5 @@ services:
         sync: false
       - key: CORS_ORIGINS
         value: https://iris-insights.vercel.app
+      - key: IRIS_LIGHTWEIGHT_RETRIEVAL
+        value: "true"

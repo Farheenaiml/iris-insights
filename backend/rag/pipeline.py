@@ -143,10 +143,13 @@ class RAGPipeline:
         
         # 3. Embed & save vector index
         print(f"Embedding {len(texts)} chunks...")
-        embeddings = self.embedding_model.embed_texts(texts)
-        print("Saving to vector store...")
-        self.vector_store.add_embeddings(embeddings, metadatas)
-        self.vector_store.save()
+        if self.retriever.lightweight:
+            self.retriever.add_lexical_documents(metadatas)
+        else:
+            embeddings = self.embedding_model.embed_texts(texts)
+            print("Saving to vector store...")
+            self.vector_store.add_embeddings(embeddings, metadatas)
+            self.vector_store.save()
         
         # 4. Extract entities & relations for the graph
         # Limit LLM extraction to the first 30 chunks to prevent rate-limiting during bulk indexing
