@@ -206,7 +206,7 @@ The root-level [`render.yaml`](./render.yaml) defines a Python web service on Re
 
 Render's free web service sleeps after inactivity, so the first request can take about a minute while it starts. Its filesystem is ephemeral; runtime changes and uploaded data are lost on restart or spin-down. The prebuilt indexes in this repository are present on each fresh deploy, but uploaded files and newly generated index changes are not durable.
 
-The service loads PyTorch and a sentence-transformer model. Free instance memory is limited, so the service may fail to start or be terminated for memory use. If Render logs show an out-of-memory error, a larger instance or a lighter/external embedding setup is needed; the free tier cannot guarantee this workload will stay online.
+The Render Blueprint installs CPU-only PyTorch and the embedding model is loaded lazily on the first RAG request to reduce build and startup memory. Render free instances still have limited memory; if a RAG request causes an out-of-memory restart, use a larger instance or a lighter/external embedding service. The free tier cannot guarantee this workload will stay online.
 
 ## Deploy the frontend to Vercel second
 
